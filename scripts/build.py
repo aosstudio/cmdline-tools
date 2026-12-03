@@ -2,12 +2,14 @@
 
 from base64 import b64encode
 from collections.abc import Iterable, Sequence
+from datetime import UTC, datetime
 import os
 from pathlib import Path
 import platform
 import re
 from shutil import copyfile, copyfileobj, move, rmtree
 import subprocess
+import sys
 import tarfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
@@ -21,12 +23,16 @@ LIB = STAGE / "lib"
 NOTICES = STAGE / "licenses"
 COMPILER = WORK / "compiler"
 SOURCES = WORK / "sources"
-JAR_DATE = "2026-06-05T00:00:00Z"
+ARCHIVE_DATE = datetime.fromtimestamp(read_lock()["source_epoch"], UTC)
 ICC_PROFILES = {
     "ICC_PROFILE_DISPLAY_P3": "DisplayP3-v4.icc",
     "ICC_PROFILE_SRGB": "sRGB-v2-magic.icc",
 }
 LINT_DATA = {"desugared_apis_30_1.txt", "plural-examples.txt", "private-apis.txt"}
+
+
+def package_name(version: str) -> str:
+    return f"aosstudio-cmdline-tools-{version}-x86_64-linux-gnu.zip"
 
 
 def unpack_zip(
@@ -58,7 +64,16 @@ def jdk_command(tool: str, args: Sequence[Path | str]) -> None:
 def jar(classes: Path, destination: Path) -> None:
     jdk_command(
         "jar",
-        ["--create", "--date", JAR_DATE, "--file", destination, "-C", classes, "."],
+        [
+            "--create",
+            "--date",
+            ARCHIVE_DATE.isoformat(),
+            "--file",
+            destination,
+            "-C",
+            classes,
+            ".",
+        ],
     )
 
 
@@ -383,12 +398,14 @@ def package(version: str, library_version: str) -> None:
     )
     dist = OUT / "dist"
     dist.mkdir(exist_ok=True)
-    name = f"aosstudio-cmdline-tools-{version}-linux-x86_64.zip"
+    name = package_name(version)
     pending = WORK / name
+    date = ARCHIVE_DATE
+    timestamp = (date.year, date.month, date.day, date.hour, date.minute, date.second)
     with ZipFile(pending, "w", compression=ZIP_DEFLATED, compresslevel=6) as archive:
         for path in sorted(STAGE.rglob("*")):
             if path.is_file():
-                info = ZipInfo(path.relative_to(WORK).as_posix(), (2026, 6, 5, 0, 0, 0))
+                info = ZipInfo(path.relative_to(WORK).as_posix(), timestamp)
                 info.compress_type = ZIP_DEFLATED
                 info.compress_level = 6
                 info.external_attr = path.stat().st_mode << 16
@@ -399,9 +416,13 @@ def package(version: str, library_version: str) -> None:
 
 
 def main() -> None:
+    lock = read_lock()
+    if sys.argv[1:] == ["--package-name"]:
+        print(package_name(lock["version"]))
+        return
     if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
         raise SystemExit("This build targets Linux x86_64.")
-    lock = read_lock()
+    os.umask(0o022)
     fetch_all(lock)
     if WORK.exists():
         rmtree(WORK)

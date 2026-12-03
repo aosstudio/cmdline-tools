@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from build import unpack_tar
+from build import package_name, unpack_tar
 from inputs import CACHE, LOCK_PATH, OUT, ROOT, fetch, read_lock
 
 TESTS = ROOT / "tests"
@@ -256,7 +256,7 @@ def main() -> None:
         )
         sdk_tools = sdk / "cmdline-tools" / version
         sdk_tools.parent.mkdir(parents=True)
-        package = OUT / "dist" / f"aosstudio-cmdline-tools-{version}-linux-x86_64.zip"
+        package = OUT / "dist" / package_name(version)
         run("unzip", "-q", package, "-d", work)
         move(work / "cmdline-tools", sdk_tools)
         build_tools = sdk / "build-tools/36.0.0"

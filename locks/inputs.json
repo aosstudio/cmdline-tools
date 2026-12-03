@@ -1,5 +1,6 @@
 {
   "version": "24.0",
+  "source_epoch": 1793027565,
   "library_version": "32.5.2",
   "files": {
     "FastInfoset-1.2.16.jar": {
@@ -556,15 +557,15 @@
       "license": "Apache-2.0",
       "role": "lint-library"
     },
-    "aosstudio-jdk-21.0.13.1-2-linux-x86_64.tar.gz": {
-      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-linux-x86_64.tar.gz",
-      "sha256": "38ea3237e496258a103aa482a7733a08bef94572473625d47a2f5a9854948840",
+    "aosstudio-jdk-21.0.13.1-2-x86_64-linux-gnu.tar.gz": {
+      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-x86_64-linux-gnu.tar.gz",
+      "sha256": "2fdcd9dbbba6c80dfd9a96422ce6efefa6b84d2dfb04ff01e59e072872afe9d5",
       "license": "GPL-2.0-only WITH Classpath-exception-2.0",
       "role": "jdk"
     },
     "aosstudio-r8-9.5.28.tar.gz": {
-      "url": "https://github.com/aosstudio/r8/releases/download/latest/aosstudio-r8-9.5.28.tar.gz",
-      "sha256": "761da18e0f2bd337f3d5ea67ab91a8f371b37a669372957ed38cfe017dc02598",
+      "url": "https://github.com/aosstudio/r8/releases/download/latest/aosstudio-r8-nightly-9.5.28.tar.gz",
+      "sha256": "d78cd4a70703b03d5b2528a8f0ffb928ecb42c89cc18148cc9ebe6463ee577dc",
       "license": "BSD-3-Clause and bundled dependency notices",
       "role": "r8"
     },
@@ -580,9 +581,9 @@
       "license": "CC0-1.0",
       "role": "data"
     },
-    "aosstudio-build-tools-36.0.0-linux-x86_64.zip": {
-      "url": "https://github.com/aosstudio/build-tools/releases/download/latest/aosstudio-build-tools-36.0.0-linux-x86_64.zip",
-      "sha256": "f4238d09a4680d1f292599f0fd85855614703b1666e438694a2d8ea7366e64e5",
+    "aosstudio-build-tools-nightly-36.0.0-x86_64-linux-gnu.zip": {
+      "url": "https://github.com/aosstudio/build-tools/releases/download/latest/aosstudio-build-tools-nightly-36.0.0-x86_64-linux-gnu.zip",
+      "sha256": "f906aef92fdcd4ed7cfec1b252bee0e65068b705455d8c1130eb64d5fb4f7a83",
       "license": "Apache-2.0 and bundled upstream notices",
       "role": "verification"
     }
