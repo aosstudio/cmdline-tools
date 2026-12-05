@@ -1,5 +1,6 @@
 """Build and package the Command-Line Tools from pinned inputs."""
 
+import argparse
 from base64 import b64encode
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
@@ -9,11 +10,22 @@ import platform
 import re
 from shutil import copyfile, copyfileobj, move, rmtree
 import subprocess
-import sys
 import tarfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from inputs import CACHE, LOCK_PATH, OUT, ROOT, Lock, fetch_all, read_lock
+from inputs import (
+    CACHE,
+    HOST_ARCH,
+    HOST_LIBC,
+    HOST_TRIPLET,
+    OUT,
+    ROOT,
+    Lock,
+    fetch,
+    fetch_all,
+    read_lock,
+    selected_files,
+)
 
 WORK = OUT / "build"
 TMP = WORK / "tmp"
@@ -32,7 +44,7 @@ LINT_DATA = {"desugared_apis_30_1.txt", "plural-examples.txt", "private-apis.txt
 
 
 def package_name(version: str) -> str:
-    return f"aosstudio-cmdline-tools-{version}-x86_64-linux-gnu.zip"
+    return f"aosstudio-cmdline-tools-{version}-{HOST_TRIPLET}.zip"
 
 
 def unpack_zip(
@@ -200,7 +212,7 @@ def stage_inputs(lock: Lock) -> None:
         "lint-library": LIB / "lint",
         "shrinker-library": LIB / "shrinker",
     }
-    for name, spec in lock["files"].items():
+    for name, spec in selected_files(lock).items():
         role = spec["role"]
         if role in destinations:
             copyfile(CACHE / name, destinations[role] / name)
@@ -234,7 +246,6 @@ def stage_inputs(lock: Lock) -> None:
     unpack_zip(distribution, WORK, names)
     move(WORK / prefix, COMPILER)
     copyfile(COMPILER / "groovy-4.0.32.jar", LIB / "lint/groovy-4.0.32.jar")
-    copyfile(LOCK_PATH, STAGE / "source-inputs.json")
     copyfile(ROOT / "LICENSE", STAGE / "LICENSE")
 
 
@@ -371,7 +382,58 @@ def build_lint(version: str) -> None:
         jar(classes, lint / f"{basename}-source.jar")
 
 
-def package(version: str, library_version: str) -> None:
+def build_musl_jna(lock: Lock) -> None:
+    source = WORK / "jna"
+    (source / "headers").mkdir(parents=True)
+    archive = next(
+        name
+        for name, spec in selected_files(lock).items()
+        if spec["role"] == "musl-jna"
+    )
+    unpack_tar(CACHE / archive, source)
+    tree = next(source.glob("jna-*"))
+
+    java_sources = sorted((tree / "src/com/sun/jna").rglob("*.java"))
+    headers = source / "headers"
+    jdk_command(
+        "javac",
+        ["--release", "8", "-h", headers, "-d", source / "classes", *java_sources],
+    )
+    subprocess.run(
+        [
+            "make",
+            "-C",
+            tree / "native",
+            f"JAVA_HOME={JDK}",
+            f"JAVAH={headers}",
+            "JNA_JNI_VERSION=6.1.0",
+            "CHECKSUM=147a998f0cbc89681a1ae6c0dd121629",
+            # libffi otherwise chooses CPU-specific flags at configure time.
+            "FFI_CONFIG=--enable-static --disable-shared --with-pic=yes --without-gcc-arch",
+            "LOC_CC_OPTS=",
+            "../build/native/libjnidispatch.so",
+        ],
+        check=True,
+    )
+    native = tree / "build/native/libjnidispatch.so"
+    prefix = {"x86_64": "linux-x86-64", "aarch64": "linux-aarch64"}[HOST_ARCH]
+    member = f"com/sun/jna/{prefix}/libjnidispatch.so"
+    jar_path = LIB / "shared/jna-5.6.0.jar"
+    pending = source / jar_path.name
+    with ZipFile(jar_path) as original, ZipFile(pending, "w") as jar:
+        original.getinfo(member)
+        for entry in original.infolist():
+            jar.writestr(
+                entry,
+                native.read_bytes()
+                if entry.filename == member
+                else original.read(entry),
+            )
+    pending.replace(jar_path)
+    copyfile(tree / "native/libffi/LICENSE", NOTICES / "libffi")
+
+
+def stage_launchers(version: str, library_version: str) -> None:
     bin_dir = STAGE / "bin"
     bin_dir.mkdir()
     launcher = (ROOT / "scripts/launcher.sh").read_text(encoding="utf-8")
@@ -396,6 +458,9 @@ def package(version: str, library_version: str) -> None:
         f"Pkg.Desc=AOSStudio Command-Line Tools\nPkg.Revision={version}\nPkg.UserSrc=false\n",
         encoding="utf-8",
     )
+
+
+def package(version: str) -> None:
     dist = OUT / "dist"
     dist.mkdir(exist_ok=True)
     name = package_name(version)
@@ -416,24 +481,50 @@ def package(version: str, library_version: str) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--package-name", action="store_true")
+    parser.add_argument("--base-package", type=Path)
+    args = parser.parse_args()
     lock = read_lock()
-    if sys.argv[1:] == ["--package-name"]:
+    if args.package_name:
         print(package_name(lock["version"]))
         return
-    if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
-        raise SystemExit("This build targets Linux x86_64.")
+    if platform.system() != "Linux" or HOST_ARCH not in ("x86_64", "aarch64"):
+        raise SystemExit("This build targets Linux x86_64 and aarch64.")
     os.umask(0o022)
-    fetch_all(lock)
+    base = args.base_package.resolve(strict=True) if args.base_package else None
+    if base is None:
+        fetch_all(lock)
     if WORK.exists():
         rmtree(WORK)
     WORK.mkdir()
     TMP.mkdir()
-    stage_inputs(lock)
-    version = lock["library_version"]
-    build_manager(version)
-    build_analysis(version)
-    build_lint(version)
-    package(lock["version"], version)
+    if base is not None and HOST_LIBC == "gnu":
+        dist = OUT / "dist"
+        dist.mkdir(exist_ok=True)
+        filename = package_name(lock["version"])
+        pending = WORK / filename
+        copyfile(base, pending)
+        pending.replace(dist / filename)
+        print(dist / filename)
+        return
+    if base is None:
+        stage_inputs(lock)
+        version = lock["library_version"]
+        build_manager(version)
+        build_analysis(version)
+        build_lint(version)
+        stage_launchers(lock["version"], version)
+    else:
+        subprocess.run(["unzip", "-q", base, "-d", WORK], check=True)
+        for name, spec in selected_files(lock).items():
+            if spec["role"] in ("jdk", "musl-jna"):
+                fetch(name, spec)
+            if spec["role"] == "jdk":
+                unpack_tar(CACHE / name, JDK)
+    if HOST_LIBC == "musl":
+        build_musl_jna(lock)
+    package(lock["version"])
 
 
 if __name__ == "__main__":

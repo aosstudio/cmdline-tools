@@ -1,6 +1,6 @@
 # Build Command-Line Tools
 
-Build on Linux x86-64 in the same digest-pinned Debian 13 `trixie-slim` image as AOSStudio JDK. Install the host tools as root in a clean container.
+Build in the pinned Debian 13 `trixie-slim` container on glibc or Alpine 3.24.4 on musl. Install tools as root in a clean container. On Debian, use the following commands.
 
 ```sh
 apt-get update
@@ -10,12 +10,16 @@ make build
 make verify
 ```
 
+On Alpine, use `sh scripts/install-alpine-deps.sh` to install the build tools, then run the same Make targets. Native architecture and libc select the locked JDK, the verification Build Tools, and the archive name. Run `make package-name` to see the filename for the current host.
+
 `make fetch` downloads and checks all inputs separately. The repository's disk-backed `out/` directory holds the source archives, intermediate files, and package. The build uses the pinned AOSStudio JDK and R8 Nightlies, Gradle distribution, and Maven artifacts. The locked tools/base commit's timestamp sets the generated JAR and ZIP entry dates. [Input lock](../locks/inputs.json) · [tools/base commit](https://android.googlesource.com/platform/tools/base/+/602d2ddc2b0098f62a657af26b90b0ac1034a6f6)
 
-The build compiles SDK Manager, AVD Manager, APK Analyzer, Lint, Profgen, Resource Shrinker, and Screenshot from pinned sources. It installs D8, R8, and Retrace from the AOSStudio R8 Release. Screenshot embeds the published CC0 sRGB and Display P3 ICC profiles. Lint retains the upstream spelling dictionaries and API and pluralization data with their notices. The source lock and applicable upstream notices are included in the distribution.
+The build compiles SDK Manager, AVD Manager, APK Analyzer, Lint, Profgen, Resource Shrinker, and Screenshot from pinned sources. It installs D8, R8, and Retrace from the AOSStudio R8 Release. Screenshot embeds the published CC0 sRGB and Display P3 ICC profiles. Lint retains the upstream spelling dictionaries and API and pluralization data with their notices. The package includes the applicable upstream notices.
 
-The output is `out/dist/aosstudio-cmdline-tools-24.0-x86_64-linux-gnu.zip`. Nightly publishes it as `aosstudio-cmdline-tools-nightly-24.0-x86_64-linux-gnu.zip`. The package includes glibc-linked JNA runtime libraries. Install the contents of its `cmdline-tools/` directory at `<sdk>/cmdline-tools/24.0/`. The launchers use `JAVA_HOME` when set and `java` on `PATH` otherwise. The SDK installer supplies the verified repository via `SDK_TEST_BASE_URL`. With no URL configured, the package managers use a local empty repository by default.
+The output is `out/dist/aosstudio-cmdline-tools-24.0-<host-triplet>.zip`. Nightly publishes the same filenames. The glibc package includes the upstream JNA libraries for both architectures. The musl packages rebuild `libjnidispatch` from JNA 5.6.0 and its bundled libffi, then replace the JNA entry for the current architecture. Use `make build BASE_PACKAGE=/path/to/aosstudio-cmdline-tools-24.0-x86_64-linux-gnu.zip` to reuse the Java payload from a Debian build of the same checkout. [JNA source](https://github.com/java-native-access/jna/tree/3d397b88e369f35637355b0b68eee23c670328a6)
 
-Verification extracts the completed package, installs and removes a fixture from a local SDK repository, checks Lint output, inspects and shrinks APKs, round-trips an ART profile, and tests D8, R8, and Retrace. The Build Tools Release supplies AAPT2 for these fixtures. Screenshot verification checks the launcher usage without connecting a device.
+Install the contents of the `cmdline-tools/` directory at `<sdk>/cmdline-tools/24.0/`. The launchers use `JAVA_HOME` when set and `java` on `PATH` otherwise. The SDK installer supplies the verified repository via `SDK_TEST_BASE_URL`. With no URL configured, the package managers use a local empty repository by default.
+
+Verification extracts the package, loads its bundled JNA library on the current host, and uses an empty SDK to discover a fixture from a local repository, reject a malformed ZIP, then retry installation and uninstall it. It also checks Lint output, inspects and shrinks APKs, round-trips an ART profile, and tests D8, R8, and Retrace. The Build Tools Release supplies AAPT2 for these fixtures. Screenshot verification checks the launcher usage without connecting a device.
 
 When a dependency's Nightly asset changes, confirm the new asset against its GitHub Release digest and update the input lock before building with it.

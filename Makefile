@@ -18,7 +18,7 @@ fetch:
 
 build:
 	mkdir -p out
-	flock out/build.lock $(PYTHON) scripts/build.py
+	flock out/build.lock $(PYTHON) scripts/build.py $(if $(BASE_PACKAGE),--base-package "$(BASE_PACKAGE)")
 
 verify:
 	flock out/build.lock $(PYTHON) scripts/verify.py

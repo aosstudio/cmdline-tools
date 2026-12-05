@@ -4,6 +4,7 @@ from base64 import b64decode
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import tarfile
 from typing import Literal, NotRequired, TypedDict, cast
@@ -14,6 +15,13 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = ROOT / "locks" / "inputs.json"
 OUT = ROOT / "out"
 CACHE = OUT / "inputs"
+HOST_ARCH = os.uname().machine
+try:
+    HOST_LIBC = "gnu" if os.confstr("CS_GNU_LIBC_VERSION") else "musl"
+except OSError:
+    # musl reports EINVAL for the glibc-specific confstr name.
+    HOST_LIBC = "musl"
+HOST_TRIPLET = f"{HOST_ARCH}-linux-{HOST_LIBC}"
 
 
 class Input(TypedDict):
@@ -22,6 +30,7 @@ class Input(TypedDict):
     license: str
     role: str
     format: NotRequired[Literal["gitiles-tree", "gitiles-text"]]
+    hosts: NotRequired[list[str]]
 
 
 class Lock(TypedDict):
@@ -33,6 +42,14 @@ class Lock(TypedDict):
 
 def read_lock() -> Lock:
     return cast(Lock, json.loads(LOCK_PATH.read_bytes()))
+
+
+def selected_files(lock: Lock) -> dict[str, Input]:
+    return {
+        name: spec
+        for name, spec in lock["files"].items()
+        if "hosts" not in spec or HOST_TRIPLET in spec["hosts"]
+    }
 
 
 def gitiles_tree_digest(path: Path) -> str:
@@ -78,7 +95,7 @@ def fetch_all(lock: Lock, *, include_verification: bool = False) -> None:
                 (source_pool if "format" in spec else binary_pool).submit(
                     fetch, name, spec
                 )
-                for name, spec in lock["files"].items()
+                for name, spec in selected_files(lock).items()
                 if include_verification or spec["role"] != "verification"
             ]
             for download in downloads:
