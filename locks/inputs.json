@@ -561,7 +561,10 @@
       "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-x86_64-linux-gnu.tar.gz",
       "sha256": "2fdcd9dbbba6c80dfd9a96422ce6efefa6b84d2dfb04ff01e59e072872afe9d5",
       "license": "GPL-2.0-only WITH Classpath-exception-2.0",
-      "role": "jdk"
+      "role": "jdk",
+      "hosts": [
+        "x86_64-linux-gnu"
+      ]
     },
     "aosstudio-r8-9.5.28.tar.gz": {
       "url": "https://github.com/aosstudio/r8/releases/download/latest/aosstudio-r8-9.5.28.tar.gz",
@@ -585,7 +588,74 @@
       "url": "https://github.com/aosstudio/build-tools/releases/download/latest/aosstudio-build-tools-36.0.0-x86_64-linux-gnu.zip",
       "sha256": "4d3083812cb4ef3ad87fc28e2c4d3fd2ee0dff3dcaf59faf3e2cc67050a7633a",
       "license": "Apache-2.0 and bundled upstream notices",
-      "role": "verification"
+      "role": "verification",
+      "hosts": [
+        "x86_64-linux-gnu"
+      ]
+    },
+    "aosstudio-jdk-21.0.13.1-2-x86_64-linux-musl.tar.gz": {
+      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-x86_64-linux-musl.tar.gz",
+      "sha256": "d2f06e59ee47761a24f9b98681e7e9399ce3c4ba3f127754513621de2054c390",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "role": "jdk",
+      "hosts": [
+        "x86_64-linux-musl"
+      ]
+    },
+    "aosstudio-jdk-21.0.13.1-2-aarch64-linux-gnu.tar.gz": {
+      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-aarch64-linux-gnu.tar.gz",
+      "sha256": "6300d96560c3a2fccccc537feff4b252094cdf04df8b878c8ba65b6ca34f3961",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "role": "jdk",
+      "hosts": [
+        "aarch64-linux-gnu"
+      ]
+    },
+    "aosstudio-jdk-21.0.13.1-2-aarch64-linux-musl.tar.gz": {
+      "url": "https://github.com/aosstudio/jdk/releases/download/latest/aosstudio-jdk-21.0.13.1-2-aarch64-linux-musl.tar.gz",
+      "sha256": "6f3ecf5f9afedcdf4e8e8e1c7ec3d854106102b8d18a5056b942770d10bf4e4c",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "role": "jdk",
+      "hosts": [
+        "aarch64-linux-musl"
+      ]
+    },
+    "aosstudio-build-tools-36.0.0-x86_64-linux-musl.zip": {
+      "url": "https://github.com/aosstudio/build-tools/releases/download/latest/aosstudio-build-tools-36.0.0-x86_64-linux-musl.zip",
+      "sha256": "ac0d61c88ab8a582f84c809366b8c1d76c4fee5bdd7967c19fdaf45ff5f111c6",
+      "license": "Apache-2.0 and bundled upstream notices",
+      "role": "verification",
+      "hosts": [
+        "x86_64-linux-musl"
+      ]
+    },
+    "aosstudio-build-tools-36.0.0-aarch64-linux-gnu.zip": {
+      "url": "https://github.com/aosstudio/build-tools/releases/download/latest/aosstudio-build-tools-36.0.0-aarch64-linux-gnu.zip",
+      "sha256": "2753453f4d76c758978bf6ed45f7f308fa21ab8674c124bd06787b1a0bcfed4c",
+      "license": "Apache-2.0 and bundled upstream notices",
+      "role": "verification",
+      "hosts": [
+        "aarch64-linux-gnu"
+      ]
+    },
+    "aosstudio-build-tools-36.0.0-aarch64-linux-musl.zip": {
+      "url": "https://github.com/aosstudio/build-tools/releases/download/latest/aosstudio-build-tools-36.0.0-aarch64-linux-musl.zip",
+      "sha256": "d72b23656df1f65ad3dc6c4ebc8ca47ae6d20426aed2e9005697ac55195a04dd",
+      "license": "Apache-2.0 and bundled upstream notices",
+      "role": "verification",
+      "hosts": [
+        "aarch64-linux-musl"
+      ]
+    },
+    "jna-5.6.0.tar.gz": {
+      "url": "https://codeload.github.com/java-native-access/jna/tar.gz/3d397b88e369f35637355b0b68eee23c670328a6",
+      "sha256": "703779564ae72dcdb237953b0efb6afbfa1861ac84c224021fb373dd5ec9520b",
+      "license": "Apache-2.0 (JNA) and MIT (bundled libffi)",
+      "role": "musl-jna",
+      "hosts": [
+        "x86_64-linux-musl",
+        "aarch64-linux-musl"
+      ]
     }
   }
 }

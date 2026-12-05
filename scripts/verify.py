@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from build import package_name, unpack_tar
-from inputs import CACHE, OUT, ROOT, fetch, read_lock
+from inputs import CACHE, OUT, ROOT, fetch, read_lock, selected_files
 
 TESTS = ROOT / "tests"
 
@@ -236,7 +236,7 @@ def main() -> None:
         temp = work / "tmp"
         temp.mkdir()
         jdk = work / "jdk"
-        for name, spec in lock["files"].items():
+        for name, spec in selected_files(lock).items():
             if spec["role"] == "jdk":
                 fetch(name, spec)
                 unpack_tar(CACHE / name, jdk)
@@ -275,6 +275,16 @@ def main() -> None:
         assert (
             f"Pkg.Revision={version}"
             in (sdk_tools / "source.properties").read_text().splitlines()
+        )
+        assert (
+            "Native: 6.1.0"
+            in run(
+                jdk / "bin/java",
+                "-Djna.nosys=true",
+                "-cp",
+                sdk_tools / "lib/shared/*",
+                "com.sun.jna.Native",
+            ).stdout
         )
         bin_dir = sdk_tools / "bin"
         verify_manager(bin_dir, sdk, work, version)
