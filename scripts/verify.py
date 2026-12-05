@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from build import package_name, unpack_tar
-from inputs import CACHE, LOCK_PATH, OUT, ROOT, fetch, read_lock
+from inputs import CACHE, OUT, ROOT, fetch, read_lock
 
 TESTS = ROOT / "tests"
 
@@ -24,23 +24,33 @@ def verify_manager(bin_dir: Path, sdk: Path, work: Path, version: str) -> None:
     repo = work / "repository"
     repo.mkdir()
     package = repo / "fixture.zip"
-    with ZipFile(package, "w") as archive:
+    valid_package = work / "fixture.zip"
+    with ZipFile(valid_package, "w") as archive:
         archive.writestr("fixture/source.properties", "Pkg.Revision=1\n")
         archive.writestr("fixture/payload.txt", "offline installation\n")
-    digest = sha1(package.read_bytes(), usedforsecurity=False).hexdigest()
+    digest = sha1(valid_package.read_bytes(), usedforsecurity=False).hexdigest()
     index = (TESTS / "repository.xml").read_text(encoding="utf-8")
     (repo / "repository2-4.xml").write_text(
-        index.replace("@SIZE@", str(package.stat().st_size)).replace("@SHA1@", digest),
+        index.replace("@SIZE@", str(valid_package.stat().st_size)).replace(
+            "@SHA1@", digest
+        ),
         encoding="utf-8",
     )
     os.environ["SDK_TEST_BASE_URL"] = repo.as_uri() + "/"
-    run(manager, "--install", "extras;local;fixture")
-    assert (
-        sdk / "extras/local/fixture/payload.txt"
-    ).read_text() == "offline installation\n"
-    assert "extras;local;fixture" in run(manager, "--list_installed").stdout
-    run(manager, "--uninstall", "extras;local;fixture")
-    assert not (sdk / "extras/local/fixture/payload.txt").exists()
+    package_id = "extras;local;fixture"
+    payload = sdk / "extras/local/fixture/payload.txt"
+    assert package_id in run(manager, "--list").stdout
+    package.write_bytes(b"invalid zip")
+    run(manager, "--install", package_id, expected=(1,))
+    assert not payload.exists()
+    assert package_id not in run(manager, "--list_installed").stdout
+
+    valid_package.replace(package)
+    run(manager, "--install", package_id)
+    assert payload.read_text() == "offline installation\n"
+    assert package_id in run(manager, "--list_installed").stdout
+    run(manager, "--uninstall", package_id)
+    assert not payload.exists()
 
 
 def run(
@@ -266,7 +276,6 @@ def main() -> None:
             f"Pkg.Revision={version}"
             in (sdk_tools / "source.properties").read_text().splitlines()
         )
-        assert (sdk_tools / "source-inputs.json").read_bytes() == LOCK_PATH.read_bytes()
         bin_dir = sdk_tools / "bin"
         verify_manager(bin_dir, sdk, work, version)
         verify_analysis(bin_dir, build_tools, sdk, work)

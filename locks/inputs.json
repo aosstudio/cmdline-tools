@@ -564,8 +564,8 @@
       "role": "jdk"
     },
     "aosstudio-r8-9.5.28.tar.gz": {
-      "url": "https://github.com/aosstudio/r8/releases/download/latest/aosstudio-r8-nightly-9.5.28.tar.gz",
-      "sha256": "d78cd4a70703b03d5b2528a8f0ffb928ecb42c89cc18148cc9ebe6463ee577dc",
+      "url": "https://github.com/aosstudio/r8/releases/download/latest/aosstudio-r8-9.5.28.tar.gz",
+      "sha256": "4be67ba99b4ba04fb27e3d1bc6ca485f8add5ad003182621eca07f4daf424025",
       "license": "BSD-3-Clause and bundled dependency notices",
       "role": "r8"
     },
@@ -581,9 +581,9 @@
       "license": "CC0-1.0",
       "role": "data"
     },
-    "aosstudio-build-tools-nightly-36.0.0-x86_64-linux-gnu.zip": {
-      "url": "https://github.com/aosstudio/build-tools/releases/download/latest/aosstudio-build-tools-nightly-36.0.0-x86_64-linux-gnu.zip",
-      "sha256": "f906aef92fdcd4ed7cfec1b252bee0e65068b705455d8c1130eb64d5fb4f7a83",
+    "aosstudio-build-tools-36.0.0-x86_64-linux-gnu.zip": {
+      "url": "https://github.com/aosstudio/build-tools/releases/download/latest/aosstudio-build-tools-36.0.0-x86_64-linux-gnu.zip",
+      "sha256": "4d3083812cb4ef3ad87fc28e2c4d3fd2ee0dff3dcaf59faf3e2cc67050a7633a",
       "license": "Apache-2.0 and bundled upstream notices",
       "role": "verification"
     }

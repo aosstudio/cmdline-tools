@@ -13,7 +13,7 @@ import sys
 import tarfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from inputs import CACHE, LOCK_PATH, OUT, ROOT, Lock, fetch_all, read_lock
+from inputs import CACHE, OUT, ROOT, Lock, fetch_all, read_lock
 
 WORK = OUT / "build"
 TMP = WORK / "tmp"
@@ -234,7 +234,6 @@ def stage_inputs(lock: Lock) -> None:
     unpack_zip(distribution, WORK, names)
     move(WORK / prefix, COMPILER)
     copyfile(COMPILER / "groovy-4.0.32.jar", LIB / "lint/groovy-4.0.32.jar")
-    copyfile(LOCK_PATH, STAGE / "source-inputs.json")
     copyfile(ROOT / "LICENSE", STAGE / "LICENSE")
 
 
