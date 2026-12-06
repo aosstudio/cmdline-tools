@@ -6,7 +6,6 @@ from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 import os
 from pathlib import Path
-import platform
 import re
 from shutil import copyfile, copyfileobj, move, rmtree
 import subprocess
@@ -18,6 +17,7 @@ from inputs import (
     HOST_ARCH,
     HOST_LIBC,
     HOST_TRIPLET,
+    MACOS_HOSTS,
     OUT,
     ROOT,
     Lock,
@@ -43,8 +43,8 @@ ICC_PROFILES = {
 LINT_DATA = {"desugared_apis_30_1.txt", "plural-examples.txt", "private-apis.txt"}
 
 
-def package_name(version: str) -> str:
-    return f"aosstudio-cmdline-tools-{version}-{HOST_TRIPLET}.zip"
+def package_name(version: str, host: str = HOST_TRIPLET) -> str:
+    return f"aosstudio-cmdline-tools-{version}-{host}.zip"
 
 
 def unpack_zip(
@@ -208,6 +208,7 @@ def stage_inputs(lock: Lock) -> None:
     NOTICES.mkdir()
     destinations = {
         "core-library": LIB / "shared",
+        "macos-jna": LIB / "shared",
         "analysis-library": LIB / "analysis",
         "lint-library": LIB / "lint",
         "shrinker-library": LIB / "shrinker",
@@ -257,9 +258,9 @@ def build_manager(version: str) -> None:
             subprocess.run(
                 [
                     "patch",
-                    "--batch",
-                    "--forward",
-                    "--fuzz=0",
+                    "-f",
+                    "-F",
+                    "0",
                     "-p1",
                     "-d",
                     source,
@@ -433,6 +434,16 @@ def build_musl_jna(lock: Lock) -> None:
     copyfile(tree / "native/libffi/LICENSE", NOTICES / "libffi")
 
 
+def replace_macos_jna(lock: Lock) -> None:
+    shared = LIB / "shared"
+    (shared / "jna-5.6.0.jar").unlink()
+    (shared / "jna-platform-5.6.0.jar").unlink()
+    for name, spec in selected_files(lock).items():
+        if spec["role"] == "macos-jna":
+            fetch(name, spec)
+            copyfile(CACHE / name, shared / name)
+
+
 def stage_launchers(version: str, library_version: str) -> None:
     bin_dir = STAGE / "bin"
     bin_dir.mkdir()
@@ -478,6 +489,12 @@ def package(version: str) -> None:
                     copyfileobj(source, member)
     pending.replace(dist / name)
     print(dist / name)
+    for host in MACOS_HOSTS:
+        if HOST_TRIPLET in MACOS_HOSTS and host != HOST_TRIPLET:
+            alias = package_name(version, host)
+            copyfile(dist / name, WORK / alias)
+            (WORK / alias).replace(dist / alias)
+            print(dist / alias)
 
 
 def main() -> None:
@@ -489,8 +506,6 @@ def main() -> None:
     if args.package_name:
         print(package_name(lock["version"]))
         return
-    if platform.system() != "Linux" or HOST_ARCH not in ("x86_64", "aarch64"):
-        raise SystemExit("This build targets Linux x86_64 and aarch64.")
     os.umask(0o022)
     base = args.base_package.resolve(strict=True) if args.base_package else None
     if base is None:
@@ -515,6 +530,9 @@ def main() -> None:
         build_analysis(version)
         build_lint(version)
         stage_launchers(lock["version"], version)
+    elif HOST_TRIPLET in MACOS_HOSTS:
+        subprocess.run(["unzip", "-q", base, "-d", WORK], check=True)
+        replace_macos_jna(lock)
     else:
         subprocess.run(["unzip", "-q", base, "-d", WORK], check=True)
         for name, spec in selected_files(lock).items():

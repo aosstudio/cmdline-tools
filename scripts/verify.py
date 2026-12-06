@@ -1,5 +1,6 @@
 """Exercise the packaged launchers on an isolated test SDK."""
 
+import argparse
 from hashlib import sha1
 import os
 from pathlib import Path
@@ -9,7 +10,16 @@ from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
 from build import package_name, unpack_tar
-from inputs import CACHE, OUT, ROOT, fetch, read_lock, selected_files
+from inputs import (
+    CACHE,
+    HOST_TRIPLET,
+    MACOS_HOSTS,
+    OUT,
+    ROOT,
+    fetch,
+    read_lock,
+    selected_files,
+)
 
 TESTS = ROOT / "tests"
 
@@ -225,7 +235,23 @@ def verify_analysis(bin_dir: Path, build_tools: Path, sdk: Path, work: Path) -> 
     )
 
 
+def verify_macos_jna(sdk_tools: Path, work: Path) -> None:
+    with ZipFile(sdk_tools / "lib/shared/jna-5.7.0.jar") as archive:
+        fat = Path(archive.extract("com/sun/jna/darwin/libjnidispatch.jnilib", work))
+    for arch in ("arm64", "x86_64"):
+        thin = work / f"jnidispatch-{arch}.jnilib"
+        run("xcrun", "lipo", fat, "-thin", arch, "-output", thin)
+        run("bash", ROOT / "build-common/scripts/check-macho.sh", arch, "12.0", thin)
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--host",
+        default=HOST_TRIPLET,
+        choices=MACOS_HOSTS if HOST_TRIPLET in MACOS_HOSTS else (HOST_TRIPLET,),
+    )
+    host = parser.parse_args().host
     lock = read_lock()
     version = lock["version"]
     with TemporaryDirectory(dir=OUT, prefix="verify.") as directory:
@@ -236,7 +262,7 @@ def main() -> None:
         temp = work / "tmp"
         temp.mkdir()
         jdk = work / "jdk"
-        for name, spec in selected_files(lock).items():
+        for name, spec in selected_files(lock, host).items():
             if spec["role"] == "jdk":
                 fetch(name, spec)
                 unpack_tar(CACHE / name, jdk)
@@ -266,7 +292,7 @@ def main() -> None:
         )
         sdk_tools = sdk / "cmdline-tools" / version
         sdk_tools.parent.mkdir(parents=True)
-        package = OUT / "dist" / package_name(version)
+        package = OUT / "dist" / package_name(version, host)
         run("unzip", "-q", package, "-d", work)
         move(work / "cmdline-tools", sdk_tools)
         build_tools = sdk / "build-tools/36.0.0"
@@ -276,8 +302,11 @@ def main() -> None:
             f"Pkg.Revision={version}"
             in (sdk_tools / "source.properties").read_text().splitlines()
         )
+        if host in MACOS_HOSTS:
+            verify_macos_jna(sdk_tools, work)
+        native_version = "6.1.1" if host in MACOS_HOSTS else "6.1.0"
         assert (
-            "Native: 6.1.0"
+            f"Native: {native_version}"
             in run(
                 jdk / "bin/java",
                 "-Djna.nosys=true",

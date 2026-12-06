@@ -4,6 +4,12 @@ export PYTHON
 export PYTHONPATH := $(BUILD_COMMON_PYTHON)$(if $(PYTHONPATH),:$(PYTHONPATH))
 export PYTHONDONTWRITEBYTECODE := 1
 
+ifeq ($(shell uname -s),Darwin)
+BUILD_LOCK := lockf -k out/build.lock
+else
+BUILD_LOCK := flock out/build.lock
+endif
+
 .PHONY: check fetch build verify package-name
 
 check: check-scripts
@@ -14,14 +20,14 @@ package-name:
 
 fetch:
 	mkdir -p out
-	flock out/build.lock $(PYTHON) scripts/inputs.py
+	$(BUILD_LOCK) $(PYTHON) scripts/inputs.py
 
 build:
 	mkdir -p out
-	flock out/build.lock $(PYTHON) scripts/build.py $(if $(BASE_PACKAGE),--base-package "$(BASE_PACKAGE)")
+	$(BUILD_LOCK) $(PYTHON) scripts/build.py $(if $(BASE_PACKAGE),--base-package "$(BASE_PACKAGE)")
 
 verify:
-	flock out/build.lock $(PYTHON) scripts/verify.py
+	$(BUILD_LOCK) $(PYTHON) scripts/verify.py $(if $(VERIFY_HOST),--host "$(VERIFY_HOST)")
 
 check-scripts: export MYPYPATH := $(BUILD_COMMON_PYTHON)$(if $(MYPYPATH),:$(MYPYPATH))
 include build-common/mk/check.mk

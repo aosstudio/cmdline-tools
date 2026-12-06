@@ -15,13 +15,24 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = ROOT / "locks" / "inputs.json"
 OUT = ROOT / "out"
 CACHE = OUT / "inputs"
+HOST_SYSTEM = os.uname().sysname
 HOST_ARCH = os.uname().machine
-try:
-    HOST_LIBC = "gnu" if os.confstr("CS_GNU_LIBC_VERSION") else "musl"
-except OSError:
-    # musl reports EINVAL for the glibc-specific confstr name.
-    HOST_LIBC = "musl"
-HOST_TRIPLET = f"{HOST_ARCH}-linux-{HOST_LIBC}"
+if HOST_SYSTEM == "Darwin" and HOST_ARCH == "arm64":
+    HOST_ARCH = "aarch64"
+
+MACOS_HOSTS = ("aarch64-macos", "x86_64-macos")
+if HOST_SYSTEM == "Darwin" and f"{HOST_ARCH}-macos" in MACOS_HOSTS:
+    HOST_LIBC = None
+    HOST_TRIPLET = f"{HOST_ARCH}-macos"
+elif HOST_SYSTEM == "Linux" and HOST_ARCH in ("x86_64", "aarch64"):
+    try:
+        HOST_LIBC = "gnu" if os.confstr("CS_GNU_LIBC_VERSION") else "musl"
+    except OSError:
+        # musl reports EINVAL for the glibc-specific confstr name.
+        HOST_LIBC = "musl"
+    HOST_TRIPLET = f"{HOST_ARCH}-linux-{HOST_LIBC}"
+else:
+    raise SystemExit(f"Unsupported build host: {HOST_SYSTEM} {HOST_ARCH}")
 
 
 class Input(TypedDict):
@@ -44,11 +55,11 @@ def read_lock() -> Lock:
     return cast(Lock, json.loads(LOCK_PATH.read_bytes()))
 
 
-def selected_files(lock: Lock) -> dict[str, Input]:
+def selected_files(lock: Lock, host: str = HOST_TRIPLET) -> dict[str, Input]:
     return {
         name: spec
         for name, spec in lock["files"].items()
-        if "hosts" not in spec or HOST_TRIPLET in spec["hosts"]
+        if "hosts" not in spec or host in spec["hosts"]
     }
 
 
