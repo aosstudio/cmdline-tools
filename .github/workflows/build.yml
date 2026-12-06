@@ -13,6 +13,9 @@ defaults:
 jobs:
   linux-x86_64:
     name: Build x86_64-linux-gnu
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-26.04
     container: docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
     outputs:
@@ -27,6 +30,9 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
+
+      - uses: ./build-common/actions/setup-oras
+        continue-on-error: true
 
       - name: Build Command-Line Tools
         id: build
