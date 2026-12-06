@@ -140,8 +140,63 @@ jobs:
             make verify
           fi
 
+  macos:
+    name: Package macOS ARM64 and x86-64
+    needs: linux-x86_64
+    runs-on: xcode-27
+    env:
+      BASE_ASSET: ${{ needs.linux-x86_64.outputs.asset }}
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Download Debian package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.linux-x86_64.outputs.asset }}
+          path: out/base
+
+      - name: Package Command-Line Tools
+        id: build
+        run: |
+          make build PYTHON=python BASE_PACKAGE="out/base/$BASE_ASSET"
+          printf 'arm64=%s\n' "${BASE_ASSET/x86_64-linux-gnu/aarch64-macos}" >> "$GITHUB_OUTPUT"
+          printf 'x86_64=%s\n' "${BASE_ASSET/x86_64-linux-gnu/x86_64-macos}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.arm64 }}
+          path: out/dist/${{ steps.build.outputs.arm64 }}
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.build.outputs.x86_64 }}
+          path: out/dist/${{ steps.build.outputs.x86_64 }}
+          compression-level: 0
+          overwrite: true
+          if-no-files-found: error
+
+      - name: Verify packages
+        env:
+          ARM64_ASSET: ${{ steps.build.outputs.arm64 }}
+          X86_64_ASSET: ${{ steps.build.outputs.x86_64 }}
+        run: |
+          cmp "out/dist/$ARM64_ASSET" "out/dist/$X86_64_ASSET"
+          make verify PYTHON=python VERIFY_HOST=aarch64-macos
+          make verify PYTHON=python VERIFY_HOST=x86_64-macos
+
   publish:
-    needs: [linux-x86_64, variants]
+    needs: [linux-x86_64, variants, macos]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-26.04
     permissions:
@@ -161,7 +216,7 @@ jobs:
         run: |
           shopt -s nullglob
           assets=(out/dist/aosstudio-cmdline-tools-*.zip)
-          test "${#assets[@]}" -eq 4
+          test "${#assets[@]}" -eq 6
           for asset in "${assets[@]}"; do
             test -s "$asset"
           done
