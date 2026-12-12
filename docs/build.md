@@ -24,6 +24,21 @@ Use Python 3.13 or later and Xcode command-line tools. Run the same `make build`
 
 As on Linux, `BASE_PACKAGE` can point to a glibc ZIP from the same checkout to reuse the Java payload. The macOS build replaces only the two JNA JARs in that payload. Verification checks both JNA slices against the macOS 12 deployment baseline and exercises the current architecture by default. Run `make verify VERIFY_HOST=x86_64-macos` to verify with the locked x86-64 JDK and Build Tools. This requires Rosetta on Apple Silicon. The `xcode-27` runner uses Xcode 27.2 and verifies both architectures before publication.
 
+## Windows
+
+Use a Bash environment with GNU Make and `flock`, and native Windows Python 3.13 or later. Build the Debian x86-64 package from the same checkout, then run these commands from the Windows checkout.
+
+```sh
+make build PYTHON=python.exe BASE_PACKAGE=/path/to/aosstudio-cmdline-tools-24.0-x86_64-linux-gnu.zip
+make verify PYTHON=python.exe
+```
+
+Both Windows packages carry the same Java payload, batch launchers and JNA 5.19.1 JARs with x64 and ARM64 DLLs. Verification downloads and checks the locked Windows JDK and Build Tools packages for the current architecture, then uses them to exercise the launchers and AAPT2.
+
+## GitHub builds
+
+In the Build workflow, select the target ABIs or choose **Build all supported targets**. The default selection is Linux x86-64 glibc. All variants reuse the Java payload built on Debian x86-64. Runs on the default branch publish only the selected packages to Nightly.
+
 ## Installation and verification
 
 Install the contents of the `cmdline-tools/` directory at `<sdk>/cmdline-tools/24.0/`. The launchers use `JAVA_HOME` when set and `java` on `PATH` otherwise. The SDK installer supplies the verified repository via `SDK_TEST_BASE_URL`. With no URL configured, the package managers use a local empty repository by default.

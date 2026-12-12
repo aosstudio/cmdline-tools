@@ -2,6 +2,43 @@ name: Build
 
 on:
   workflow_dispatch:
+    inputs:
+      all:
+        description: Build all supported targets
+        type: boolean
+        default: false
+      x86_64-linux-gnu:
+        description: Linux x86-64 with glibc
+        type: boolean
+        default: true
+      x86_64-linux-musl:
+        description: Linux x86-64 with musl
+        type: boolean
+        default: false
+      aarch64-linux-gnu:
+        description: Linux ARM64 with glibc
+        type: boolean
+        default: false
+      aarch64-linux-musl:
+        description: Linux ARM64 with musl
+        type: boolean
+        default: false
+      aarch64-macos:
+        description: macOS ARM64
+        type: boolean
+        default: false
+      x86_64-macos:
+        description: macOS x86-64
+        type: boolean
+        default: false
+      x86_64-windows:
+        description: Windows x64
+        type: boolean
+        default: false
+      aarch64-windows:
+        description: Windows ARM64
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -11,8 +48,58 @@ defaults:
     shell: bash
 
 jobs:
+  plan:
+    runs-on: ubuntu-26.04
+    outputs:
+      variants: ${{ steps.select.outputs.variants }}
+      count: ${{ steps.select.outputs.count }}
+    steps:
+      - name: Select build targets
+        id: select
+        env:
+          DISPATCH_INPUTS: ${{ toJSON(inputs) }}
+        run: |
+          count=$(jq -e '
+            .all as $all | del(.all) | [.[] | select($all or .)]
+            | length | if . == 0 then error("Select at least one Command-Line Tools build target") else . end
+          ' <<<"$DISPATCH_INPUTS")
+          variants=$(jq -c --argjson inputs "$DISPATCH_INPUTS" '
+            [.[] | select($inputs.all or $inputs[.host] == true)]
+          ' <<'JSON'
+          [
+            {
+              "host": "x86_64-linux-musl",
+              "runner": "ubuntu-26.04",
+              "image": "docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
+            },
+            {
+              "host": "aarch64-linux-gnu",
+              "runner": "ubuntu-26.04-arm",
+              "image": "docker.io/library/debian:trixie-20261123-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b"
+            },
+            {
+              "host": "aarch64-linux-musl",
+              "runner": "ubuntu-26.04-arm",
+              "image": "docker.io/library/alpine:3.24.4@sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29"
+            },
+            {
+              "host": "x86_64-windows",
+              "runner": "windows-2025-vs2026",
+              "python_arch": "x64"
+            },
+            {
+              "host": "aarch64-windows",
+              "runner": "windows-11-vs2026-arm",
+              "python_arch": "arm64"
+            }
+          ]
+          JSON
+          )
+          printf 'variants=%s\ncount=%s\n' "$variants" "$count" >> "$GITHUB_OUTPUT"
+
   linux-x86_64:
-    name: Build x86_64-linux-gnu
+    name: ${{ (inputs.all || inputs.x86_64-linux-gnu) && 'Build x86_64-linux-gnu' || 'Build shared Debian package' }}
+    needs: plan
     permissions:
       contents: read
       packages: write
@@ -20,6 +107,7 @@ jobs:
     container: docker.io/library/debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
     outputs:
       asset: ${{ steps.build.outputs.asset }}
+      artifact: ${{ steps.build.outputs.artifact }}
     steps:
       - name: Install system tools
         run: |
@@ -36,44 +124,50 @@ jobs:
 
       - name: Build Command-Line Tools
         id: build
+        env:
+          PUBLISH_LINUX: ${{ inputs.all || inputs.x86_64-linux-gnu }}
         run: |
           make build
-          printf 'asset=%s\n' "$(make --no-print-directory package-name)" >> "$GITHUB_OUTPUT"
+          asset=$(make --no-print-directory package-name)
+          artifact=$asset
+          if [[ $PUBLISH_LINUX != true ]]; then
+            artifact="base-$asset"
+          fi
+          printf 'asset=%s\nartifact=%s\n' "$asset" "$artifact" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.build.outputs.asset }}
+          name: ${{ steps.build.outputs.artifact }}
           path: out/dist/${{ steps.build.outputs.asset }}
           compression-level: 0
           overwrite: true
           if-no-files-found: error
 
       - name: Verify packages
+        if: inputs.all || inputs.x86_64-linux-gnu
         run: make verify
 
   variants:
     name: Package ${{ matrix.host }}
-    needs: linux-x86_64
+    needs: [plan, linux-x86_64]
+    if: needs.plan.outputs.variants != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - host: x86_64-linux-musl
-            runner: ubuntu-26.04
-            image: docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
-          - host: aarch64-linux-gnu
-            runner: ubuntu-26.04-arm
-            image: docker.io/library/debian:trixie-20261123-slim@sha256:65d15c0ac2dd6639a130a05ffaf36b9d60697ef8d07125d79aecaaa9871bc97b
-          - host: aarch64-linux-musl
-            runner: ubuntu-26.04-arm
-            image: docker.io/library/alpine:3.24.4@sha256:1829893486be257df5049ab3b7fc95afbd0fc09d89803cbc580bda1ba5386b29
+        include: ${{ fromJSON(needs.plan.outputs.variants) }}
     runs-on: ${{ matrix.runner }}
     # Run actions on the host for Alpine ARM64 because the runner bundles glibc Node.js.
     container: ${{ matrix.host != 'aarch64-linux-musl' && matrix.image || '' }}
+    defaults:
+      run:
+        shell: ${{ matrix.python_arch && 'C:/msys64/usr/bin/bash.exe --login -eo pipefail "{0}"' || 'bash' }}
     env:
       ALPINE_ARM64: ${{ matrix.host == 'aarch64-linux-musl' }}
       BASE_ASSET: ${{ needs.linux-x86_64.outputs.asset }}
       TARGET_HOST: ${{ matrix.host }}
+      MSYSTEM: ${{ matrix.python_arch && 'MSYS' || '' }}
+      CHERE_INVOKING: ${{ matrix.python_arch && '1' || '' }}
+      MSYS2_PATH_TYPE: ${{ matrix.python_arch && 'inherit' || '' }}
     steps:
       - name: Install Debian checkout and verification tools
         if: matrix.host == 'aarch64-linux-gnu'
@@ -86,6 +180,11 @@ jobs:
         shell: sh
         run: apk add --no-cache bash ca-certificates git libstdc++
 
+      - name: Preserve checkout line endings on Windows
+        if: matrix.python_arch != ''
+        shell: pwsh
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -94,8 +193,25 @@ jobs:
       - name: Download Debian package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.linux-x86_64.outputs.asset }}
+          name: ${{ needs.linux-x86_64.outputs.artifact }}
           path: out/base
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.python_arch != ''
+        with:
+          python-version: '3.13'
+          architecture: ${{ matrix.python_arch }}
+
+      - name: Install Windows shell tools
+        if: matrix.python_arch != ''
+        shell: pwsh
+        run: |
+          $msys = 'C:\msys64\usr\bin\bash.exe'
+          & $msys -lc 'pacman -Syu --noconfirm'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $msys -lc 'pacman -Syu --needed --noconfirm make util-linux'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          'PYTHON=python.exe' >> $env:GITHUB_ENV
 
       - name: Install Alpine build tools
         if: matrix.host == 'x86_64-linux-musl'
@@ -143,6 +259,7 @@ jobs:
   macos:
     name: Package macOS ARM64 and x86-64
     needs: linux-x86_64
+    if: inputs.all || inputs.aarch64-macos || inputs.x86_64-macos
     runs-on: xcode-27
     env:
       BASE_ASSET: ${{ needs.linux-x86_64.outputs.asset }}
@@ -160,7 +277,7 @@ jobs:
       - name: Download Debian package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.linux-x86_64.outputs.asset }}
+          name: ${{ needs.linux-x86_64.outputs.artifact }}
           path: out/base
 
       - name: Package Command-Line Tools
@@ -171,6 +288,7 @@ jobs:
           printf 'x86_64=%s\n' "${BASE_ASSET/x86_64-linux-gnu/x86_64-macos}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.all || inputs.aarch64-macos
         with:
           name: ${{ steps.build.outputs.arm64 }}
           path: out/dist/${{ steps.build.outputs.arm64 }}
@@ -179,6 +297,7 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.all || inputs.x86_64-macos
         with:
           name: ${{ steps.build.outputs.x86_64 }}
           path: out/dist/${{ steps.build.outputs.x86_64 }}
@@ -190,14 +309,20 @@ jobs:
         env:
           ARM64_ASSET: ${{ steps.build.outputs.arm64 }}
           X86_64_ASSET: ${{ steps.build.outputs.x86_64 }}
+          VERIFY_ARM64: ${{ inputs.all || inputs.aarch64-macos }}
+          VERIFY_X86_64: ${{ inputs.all || inputs.x86_64-macos }}
         run: |
           cmp "out/dist/$ARM64_ASSET" "out/dist/$X86_64_ASSET"
-          make verify PYTHON=python VERIFY_HOST=aarch64-macos
-          make verify PYTHON=python VERIFY_HOST=x86_64-macos
+          if [[ $VERIFY_ARM64 == true ]]; then
+            make verify PYTHON=python VERIFY_HOST=aarch64-macos
+          fi
+          if [[ $VERIFY_X86_64 == true ]]; then
+            make verify PYTHON=python VERIFY_HOST=x86_64-macos
+          fi
 
   publish:
-    needs: [linux-x86_64, variants, macos]
-    if: github.ref == 'refs/heads/main'
+    needs: [plan, linux-x86_64, variants, macos]
+    if: ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -213,10 +338,12 @@ jobs:
 
       - name: Prepare Nightly assets
         id: nightly
+        env:
+          ASSET_COUNT: ${{ needs.plan.outputs.count }}
         run: |
           shopt -s nullglob
           assets=(out/dist/aosstudio-cmdline-tools-*.zip)
-          test "${#assets[@]}" -eq 6
+          test "${#assets[@]}" -eq "$ASSET_COUNT"
           for asset in "${assets[@]}"; do
             test -s "$asset"
           done
