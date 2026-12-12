@@ -9,25 +9,31 @@ import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from build import package_name, unpack_tar
+from build import package_name, unpack_tar, unpack_zip
 from inputs import (
     CACHE,
     HOST_TRIPLET,
     MACOS_HOSTS,
     OUT,
     ROOT,
+    WINDOWS_HOSTS,
     fetch,
     read_lock,
     selected_files,
 )
 
 TESTS = ROOT / "tests"
+IS_WINDOWS = HOST_TRIPLET in WINDOWS_HOSTS
+
+
+def launcher(bin_dir: Path, name: str) -> Path:
+    return bin_dir / (f"{name}.bat" if IS_WINDOWS else name)
 
 
 def verify_manager(bin_dir: Path, sdk: Path, work: Path, version: str) -> None:
-    manager = bin_dir / "sdkmanager"
+    manager = launcher(bin_dir, "sdkmanager")
     assert run(manager, "--version").stdout.strip() == version
-    run(bin_dir / "avdmanager", "list", "avd")
+    run(launcher(bin_dir, "avdmanager"), "list", "avd")
     # An empty SDK can list its packages without requiring a repository.
     run(manager, "--list_installed")
 
@@ -66,7 +72,10 @@ def verify_manager(bin_dir: Path, sdk: Path, work: Path, version: str) -> None:
 def run(
     *args: Path | str, expected: tuple[int, ...] = (0,)
 ) -> subprocess.CompletedProcess[str]:
-    command = subprocess.run(args, text=True, capture_output=True)
+    command_line: tuple[Path | str, ...] | str = args
+    if IS_WINDOWS and Path(args[0]).suffix == ".bat":
+        command_line = f'cmd.exe /d /s /c "{subprocess.list2cmdline(args)}"'
+    command = subprocess.run(command_line, text=True, capture_output=True)
     if command.returncode not in expected:
         print(command.stdout)
         print(command.stderr)
@@ -77,7 +86,7 @@ def run(
 
 
 def verify_analysis(bin_dir: Path, build_tools: Path, sdk: Path, work: Path) -> None:
-    aapt2 = build_tools / "aapt2"
+    aapt2 = build_tools / ("aapt2.exe" if IS_WINDOWS else "aapt2")
     platform = sdk / "platforms/android-37"
     platform.mkdir(parents=True)
     (platform / "source.properties").write_text(
@@ -96,9 +105,9 @@ def verify_analysis(bin_dir: Path, build_tools: Path, sdk: Path, work: Path) -> 
         compiled,
     )
     lint_report = work / "lint.txt"
-    assert "lint: version " in run(bin_dir / "lint", "--version").stdout
+    assert "lint: version " in run(launcher(bin_dir, "lint"), "--version").stdout
     run(
-        bin_dir / "lint",
+        launcher(bin_dir, "lint"),
         "--sdk-home",
         sdk,
         "--check",
@@ -150,9 +159,9 @@ def verify_analysis(bin_dir: Path, build_tools: Path, sdk: Path, work: Path) -> 
     )
     java_jar = work / "app.jar"
     run("jar", "--create", "--file", java_jar, "-C", classes, ".")
-    run(bin_dir / "d8", "--min-api", "24", "--output", dex, java_jar)
+    run(launcher(bin_dir, "d8"), "--min-api", "24", "--output", dex, java_jar)
     run("jar", "--update", "--file", base, "-C", dex, "classes.dex")
-    analyzer = bin_dir / "apkanalyzer"
+    analyzer = launcher(bin_dir, "apkanalyzer")
     assert (
         run(analyzer, "manifest", "application-id", base).stdout.strip()
         == "demo.cmdline"
@@ -168,7 +177,7 @@ def verify_analysis(bin_dir: Path, build_tools: Path, sdk: Path, work: Path) -> 
         archive.write(dex / "classes.dex", "classes.dex")
     shrunk = work / "shrunk.apk"
     run(
-        bin_dir / "resourceshrinker",
+        launcher(bin_dir, "resourceshrinker"),
         "--input",
         proto,
         "--dex_input",
@@ -186,7 +195,7 @@ def verify_analysis(bin_dir: Path, build_tools: Path, sdk: Path, work: Path) -> 
     profile = work / "baseline.prof"
     decoded = work / "decoded.txt"
     run(
-        bin_dir / "profgen",
+        launcher(bin_dir, "profgen"),
         "bin",
         TESTS / "baseline.txt",
         "--apk",
@@ -197,7 +206,7 @@ def verify_analysis(bin_dir: Path, build_tools: Path, sdk: Path, work: Path) -> 
         "V0_1_5_S",
     )
     run(
-        bin_dir / "profgen",
+        launcher(bin_dir, "profgen"),
         "dumpProfile",
         "--profile",
         profile,
@@ -207,13 +216,13 @@ def verify_analysis(bin_dir: Path, build_tools: Path, sdk: Path, work: Path) -> 
         decoded,
     )
     assert (TESTS / "baseline.txt").read_text().strip() in decoded.read_text()
-    screenshot = run(bin_dir / "screenshot2", expected=(0, 1))
+    screenshot = run(launcher(bin_dir, "screenshot2"), expected=(0, 1))
     assert "Usage: screenshot2" in screenshot.stdout + screenshot.stderr
 
     shrunk_jar = work / "shrunk.jar"
     mapping = work / "mapping.txt"
     run(
-        bin_dir / "r8",
+        launcher(bin_dir, "r8"),
         "--classfile",
         "--release",
         "--lib",
@@ -231,7 +240,8 @@ def verify_analysis(bin_dir: Path, build_tools: Path, sdk: Path, work: Path) -> 
         run("java", "-cp", shrunk_jar, "demo.cmdline.ResourceUse", expected=(1,)).stderr
     )
     assert (
-        "demo.cmdline.Crash.raise(" in run(bin_dir / "retrace", mapping, trace).stdout
+        "demo.cmdline.Crash.raise("
+        in run(launcher(bin_dir, "retrace"), mapping, trace).stdout
     )
 
 
@@ -256,7 +266,7 @@ def main() -> None:
     version = lock["version"]
     with TemporaryDirectory(dir=OUT, prefix="verify.") as directory:
         work = Path(directory)
-        sdk = work / "sdk"
+        sdk = work / ("sdk with spaces" if IS_WINDOWS else "sdk")
         user_home = work / "user"
         user_home.mkdir()
         temp = work / "tmp"
@@ -268,7 +278,10 @@ def main() -> None:
                 unpack_tar(CACHE / name, jdk)
             if spec["role"] == "verification":
                 fetch(name, spec)
-                run("unzip", "-q", CACHE / name, "-d", work)
+                if IS_WINDOWS:
+                    unpack_zip(CACHE / name, work)
+                else:
+                    run("unzip", "-q", CACHE / name, "-d", work)
         for key in (
             "JAVA_TOOL_OPTIONS",
             "JDK_JAVA_OPTIONS",
@@ -293,7 +306,10 @@ def main() -> None:
         sdk_tools = sdk / "cmdline-tools" / version
         sdk_tools.parent.mkdir(parents=True)
         package = OUT / "dist" / package_name(version, host)
-        run("unzip", "-q", package, "-d", work)
+        if IS_WINDOWS:
+            unpack_zip(package, work)
+        else:
+            run("unzip", "-q", package, "-d", work)
         move(work / "cmdline-tools", sdk_tools)
         build_tools = sdk / "build-tools/36.0.0"
         build_tools.parent.mkdir()
@@ -304,17 +320,19 @@ def main() -> None:
         )
         if host in MACOS_HOSTS:
             verify_macos_jna(sdk_tools, work)
-        native_version = "6.1.1" if host in MACOS_HOSTS else "6.1.0"
-        assert (
-            f"Native: {native_version}"
-            in run(
-                jdk / "bin/java",
-                "-Djna.nosys=true",
-                "-cp",
-                sdk_tools / "lib/shared/*",
-                "com.sun.jna.Native",
-            ).stdout
+        java = jdk / ("bin/java.exe" if IS_WINDOWS else "bin/java")
+        jna = run(
+            java,
+            "-Djna.nosys=true",
+            "-cp",
+            sdk_tools / "lib/shared/*",
+            "com.sun.jna.Native",
         )
+        if IS_WINDOWS:
+            assert "Version: 5.19.1" in jna.stdout and "Native: " in jna.stdout
+        else:
+            native_version = "6.1.1" if host in MACOS_HOSTS else "6.1.0"
+            assert f"Native: {native_version}" in jna.stdout
         bin_dir = sdk_tools / "bin"
         verify_manager(bin_dir, sdk, work, version)
         verify_analysis(bin_dir, build_tools, sdk, work)

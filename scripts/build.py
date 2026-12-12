@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 from shutil import copyfile, copyfileobj, move, rmtree
+import stat
 import subprocess
 import tarfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -20,6 +21,7 @@ from inputs import (
     MACOS_HOSTS,
     OUT,
     ROOT,
+    WINDOWS_HOSTS,
     Lock,
     fetch,
     fetch_all,
@@ -41,6 +43,18 @@ ICC_PROFILES = {
     "ICC_PROFILE_SRGB": "sRGB-v2-magic.icc",
 }
 LINT_DATA = {"desugared_apis_30_1.txt", "plural-examples.txt", "private-apis.txt"}
+LAUNCHERS = (
+    "sdkmanager",
+    "avdmanager",
+    "apkanalyzer",
+    "lint",
+    "profgen",
+    "resourceshrinker",
+    "screenshot2",
+    "d8",
+    "r8",
+    "retrace",
+)
 
 
 def package_name(version: str, host: str = HOST_TRIPLET) -> str:
@@ -434,14 +448,15 @@ def build_musl_jna(lock: Lock) -> None:
     copyfile(tree / "native/libffi/LICENSE", NOTICES / "libffi")
 
 
-def replace_macos_jna(lock: Lock) -> None:
+def replace_jna(lock: Lock, role: str) -> None:
     shared = LIB / "shared"
     (shared / "jna-5.6.0.jar").unlink()
     (shared / "jna-platform-5.6.0.jar").unlink()
     for name, spec in selected_files(lock).items():
-        if spec["role"] == "macos-jna":
+        if spec["role"] == role:
             fetch(name, spec)
-            copyfile(CACHE / name, shared / name)
+            directory = shared if name.endswith(".jar") else NOTICES
+            copyfile(CACHE / name, directory / name)
 
 
 def stage_launchers(version: str, library_version: str) -> None:
@@ -449,18 +464,7 @@ def stage_launchers(version: str, library_version: str) -> None:
     bin_dir.mkdir()
     launcher = (ROOT / "scripts/launcher.sh").read_text(encoding="utf-8")
     launcher = launcher.replace("@LIBRARY_VERSION@", library_version)
-    for name in (
-        "sdkmanager",
-        "avdmanager",
-        "apkanalyzer",
-        "lint",
-        "profgen",
-        "resourceshrinker",
-        "screenshot2",
-        "d8",
-        "r8",
-        "retrace",
-    ):
+    for name in LAUNCHERS:
         file = bin_dir / name
         file.write_text(launcher, encoding="utf-8")
         file.chmod(0o755)
@@ -469,6 +473,17 @@ def stage_launchers(version: str, library_version: str) -> None:
         f"Pkg.Desc=AOSStudio Command-Line Tools\nPkg.Revision={version}\nPkg.UserSrc=false\n",
         encoding="utf-8",
     )
+
+
+def stage_windows_launchers(library_version: str) -> None:
+    launcher = (ROOT / "scripts/launcher.bat").read_text(encoding="utf-8")
+    launcher = launcher.replace("@LIBRARY_VERSION@", library_version)
+    for name in LAUNCHERS:
+        (STAGE / "bin" / name).unlink()
+        (STAGE / "bin" / f"{name}.bat").write_text(
+            launcher, encoding="utf-8", newline="\r\n"
+        )
+    rmtree(STAGE / "r8/bin")
 
 
 def package(version: str) -> None:
@@ -484,7 +499,12 @@ def package(version: str) -> None:
                 info = ZipInfo(path.relative_to(WORK).as_posix(), timestamp)
                 info.compress_type = ZIP_DEFLATED
                 info.compress_level = 6
-                info.external_attr = path.stat().st_mode << 16
+                if HOST_TRIPLET in WINDOWS_HOSTS:
+                    info.create_system = 3
+                    mode = 0o755 if path.suffix == ".bat" else 0o644
+                    info.external_attr = (stat.S_IFREG | mode) << 16
+                else:
+                    info.external_attr = path.stat().st_mode << 16
                 with path.open("rb") as source, archive.open(info, "w") as member:
                     copyfileobj(source, member)
     pending.replace(dist / name)
@@ -508,6 +528,8 @@ def main() -> None:
         return
     os.umask(0o022)
     base = args.base_package.resolve(strict=True) if args.base_package else None
+    if HOST_TRIPLET in WINDOWS_HOSTS and base is None:
+        parser.error("--base-package is required on Windows")
     if base is None:
         fetch_all(lock)
     if WORK.exists():
@@ -532,7 +554,11 @@ def main() -> None:
         stage_launchers(lock["version"], version)
     elif HOST_TRIPLET in MACOS_HOSTS:
         subprocess.run(["unzip", "-q", base, "-d", WORK], check=True)
-        replace_macos_jna(lock)
+        replace_jna(lock, "macos-jna")
+    elif HOST_TRIPLET in WINDOWS_HOSTS:
+        unpack_zip(base, WORK)
+        replace_jna(lock, "windows-jna")
+        stage_windows_launchers(lock["library_version"])
     else:
         subprocess.run(["unzip", "-q", base, "-d", WORK], check=True)
         for name, spec in selected_files(lock).items():

@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import platform
 import tarfile
 from typing import Literal, NotRequired, TypedDict, cast
 
@@ -15,13 +16,20 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = ROOT / "locks" / "inputs.json"
 OUT = ROOT / "out"
 CACHE = OUT / "inputs"
-HOST_SYSTEM = os.uname().sysname
-HOST_ARCH = os.uname().machine
+HOST_SYSTEM = platform.system()
+HOST_ARCH = platform.machine().lower()
 if HOST_SYSTEM == "Darwin" and HOST_ARCH == "arm64":
     HOST_ARCH = "aarch64"
 
 MACOS_HOSTS = ("aarch64-macos", "x86_64-macos")
-if HOST_SYSTEM == "Darwin" and f"{HOST_ARCH}-macos" in MACOS_HOSTS:
+WINDOWS_HOSTS = ("aarch64-windows", "x86_64-windows")
+if HOST_SYSTEM == "Windows":
+    architecture = os.environ.get("PROCESSOR_ARCHITEW6432", HOST_ARCH).lower()
+    HOST_ARCH = {"amd64": "x86_64", "arm64": "aarch64"}.get(architecture, architecture)
+if HOST_SYSTEM == "Windows" and f"{HOST_ARCH}-windows" in WINDOWS_HOSTS:
+    HOST_LIBC = None
+    HOST_TRIPLET = f"{HOST_ARCH}-windows"
+elif HOST_SYSTEM == "Darwin" and f"{HOST_ARCH}-macos" in MACOS_HOSTS:
     HOST_LIBC = None
     HOST_TRIPLET = f"{HOST_ARCH}-macos"
 elif HOST_SYSTEM == "Linux" and HOST_ARCH in ("x86_64", "aarch64"):
@@ -114,4 +122,10 @@ def fetch_all(lock: Lock, *, include_verification: bool = False) -> None:
 
 
 if __name__ == "__main__":
-    fetch_all(read_lock(), include_verification=True)
+    lock = read_lock()
+    if HOST_TRIPLET in WINDOWS_HOSTS:
+        for name, spec in selected_files(lock).items():
+            if spec["role"] in ("windows-jna", "jdk", "verification"):
+                fetch(name, spec)
+    else:
+        fetch_all(lock, include_verification=True)
