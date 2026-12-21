@@ -39,10 +39,10 @@ Both Windows packages carry the same Java payload, batch launchers and JNA 5.19.
 
 In the Build workflow, select the target ABIs or choose **Build all supported targets**. The default selection is Linux x86-64 glibc. All variants reuse the Java payload built on Debian x86-64. Runs on the default branch publish only the selected packages to Nightly.
 
+Run **Release** on `main` with a positive `build_revision` starting at `1`. It checks the Nightly ZIP for every host in the input lock and publishes the same files together under `v<version>-<build_revision>` without rebuilding. Use a new revision if the contents change.
+
 ## Installation and verification
 
 Install the contents of the `cmdline-tools/` directory at `<sdk>/cmdline-tools/24.0/`. The launchers use `JAVA_HOME` when set and `java` on `PATH` otherwise. The SDK installer supplies the verified repository via `SDK_TEST_BASE_URL`. With no URL configured, the package managers use a local empty repository by default.
 
 Verification extracts the package, loads its bundled JNA library on the current host, and uses an empty SDK to discover a fixture from a local repository, reject a malformed ZIP, then retry installation and uninstall it. It also checks Lint output, inspects and shrinks APKs, round-trips an ART profile, and tests D8, R8, and Retrace. The Build Tools Release supplies AAPT2 for these fixtures. Screenshot verification checks the launcher usage without connecting a device.
-
-When a dependency's Nightly asset changes, confirm the new asset against its GitHub Release digest and update the input lock before building with it.
