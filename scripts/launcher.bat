@@ -21,12 +21,14 @@ echo Unknown command: %~n0 1>&2
 exit /b 2
 
 :sdkmanager
-call :repository || exit /b 1
+call :repository
+if errorlevel 1 exit /b 1
 "%java%" "-Dcom.android.sdklib.toolsdir=%tools_dir%" -cp "%shared%" com.android.sdklib.tool.sdkmanager.SdkManagerCli %*
 exit /b %errorlevel%
 
 :avdmanager
-call :repository || exit /b 1
+call :repository
+if errorlevel 1 exit /b 1
 "%java%" "-Dcom.android.sdkmanager.toolsdir=%tools_dir%" -cp "%shared%" com.android.sdklib.tool.AvdManagerCli %*
 exit /b %errorlevel%
 
@@ -65,10 +67,11 @@ exit /b %errorlevel%
 exit /b %errorlevel%
 
 :repository
-if defined SDK_TEST_BASE_URL (
-    if not "%SDK_TEST_BASE_URL:~-1%"=="/" set "SDK_TEST_BASE_URL=%SDK_TEST_BASE_URL%/"
-    exit /b 0
-)
+if not defined SDK_TEST_BASE_URL goto host_catalog
+if not "%SDK_TEST_BASE_URL:~-1%"=="/" set "SDK_TEST_BASE_URL=%SDK_TEST_BASE_URL%/"
+exit /b 0
+
+:host_catalog
 set "arch=%PROCESSOR_ARCHITECTURE%"
 if defined PROCESSOR_ARCHITEW6432 set "arch=%PROCESSOR_ARCHITEW6432%"
 set "host="
