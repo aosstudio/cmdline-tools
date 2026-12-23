@@ -269,20 +269,21 @@ def build_manager(version: str) -> None:
         basename = f"{name}-{version}"
         source = sources(name, f"{basename}-sources.jar")
         if name == "sdklib":
-            subprocess.run(
-                [
-                    "patch",
-                    "-f",
-                    "-F",
-                    "0",
-                    "-p1",
-                    "-d",
-                    source,
-                    "-i",
-                    ROOT / "patches/sdkmanager-launcher-notice.patch",
-                ],
-                check=True,
-            )
+            for patch in ("sdkmanager-launcher-notice.patch", "sdk-catalog.patch"):
+                subprocess.run(
+                    [
+                        "patch",
+                        "-f",
+                        "-F",
+                        "0",
+                        "-p1",
+                        "-d",
+                        source,
+                        "-i",
+                        ROOT / "patches" / patch,
+                    ],
+                    check=True,
+                )
         classes = WORK / "classes" / name
         compile_sources(name, [source], classes, sorted((LIB / "shared").glob("*.jar")))
         resources(f"{basename}.jar", classes)

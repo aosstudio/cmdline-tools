@@ -9,11 +9,27 @@ fi
 
 case "${0##*/}" in
     sdkmanager|avdmanager)
-        # The SDK installer provides its verified repository through this variable.
-        case "${SDK_TEST_BASE_URL:-file:///}" in
-            */) SDK_TEST_BASE_URL=${SDK_TEST_BASE_URL:-file:///} ;;
-            *) SDK_TEST_BASE_URL="$SDK_TEST_BASE_URL/" ;;
-        esac
+        if [ -n "${SDK_TEST_BASE_URL:-}" ]; then
+            SDK_TEST_BASE_URL=${SDK_TEST_BASE_URL%/}/
+        else
+            case "$(uname -sm)" in
+                "Darwin arm64") host=aarch64-macos ;;
+                "Darwin x86_64") host=x86_64-macos ;;
+                "Linux x86_64"|"Linux aarch64")
+                    if getconf GNU_LIBC_VERSION 2>&1 | grep -q '^glibc '; then
+                        libc=gnu
+                    elif ldd --version 2>&1 | grep -qi musl; then
+                        libc=musl
+                    else
+                        echo "Unsupported Linux libc" >&2
+                        exit 1
+                    fi
+                    host="$(uname -m)-linux-$libc"
+                    ;;
+                *) echo "Unsupported SDK host" >&2; exit 1 ;;
+            esac
+            SDK_TEST_BASE_URL="https://github.com/aosstudio/sdk/releases/download/latest/$host-"
+        fi
         export SDK_TEST_BASE_URL
         if [ "${0##*/}" = sdkmanager ]; then
             set -- -Dcom.android.sdklib.toolsdir="$tools_dir" -cp "$tools_dir/lib/shared/*" \
