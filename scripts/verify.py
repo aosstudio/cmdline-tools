@@ -74,6 +74,14 @@ def verify_manager(bin_dir: Path, sdk: Path, work: Path, version: str) -> None:
     os.environ["SDK_TEST_BASE_URL"] = repo.as_uri()
     payload = sdk / "extras/local/fixture/payload.txt"
     assert package_id in run(manager, "--list").stdout
+    # A valid, equally sized ZIP with different content must not be installed.
+    with ZipFile(package, "w") as archive:
+        archive.writestr("fixture/source.properties", "Pkg.Revision=1\n")
+        archive.writestr("fixture/payload.txt", "changed installation\n")
+    assert package.stat().st_size == valid_package.stat().st_size
+    run(manager, "--install", package_id, expected=(1,))
+    assert not payload.exists()
+
     package.write_bytes(b"invalid zip")
     run(manager, "--install", package_id, expected=(1,))
     assert not payload.exists()

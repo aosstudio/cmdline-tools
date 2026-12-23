@@ -265,25 +265,28 @@ def stage_inputs(lock: Lock) -> None:
 
 
 def build_manager(version: str) -> None:
+    patches = {
+        "repository": ("verify-sdk-archive.patch",),
+        "sdklib": ("sdkmanager-launcher-notice.patch", "sdk-catalog.patch"),
+    }
     for name in ("common", "repository", "sdklib"):
         basename = f"{name}-{version}"
         source = sources(name, f"{basename}-sources.jar")
-        if name == "sdklib":
-            for patch in ("sdkmanager-launcher-notice.patch", "sdk-catalog.patch"):
-                subprocess.run(
-                    [
-                        "patch",
-                        "-f",
-                        "-F",
-                        "0",
-                        "-p1",
-                        "-d",
-                        source,
-                        "-i",
-                        ROOT / "patches" / patch,
-                    ],
-                    check=True,
-                )
+        for patch in patches.get(name, ()):
+            subprocess.run(
+                [
+                    "patch",
+                    "-f",
+                    "-F",
+                    "0",
+                    "-p1",
+                    "-d",
+                    source,
+                    "-i",
+                    ROOT / "patches" / patch,
+                ],
+                check=True,
+            )
         classes = WORK / "classes" / name
         compile_sources(name, [source], classes, sorted((LIB / "shared").glob("*.jar")))
         resources(f"{basename}.jar", classes)
