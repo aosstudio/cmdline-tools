@@ -43,6 +43,6 @@ Run **Release** on `main` with a positive `build_revision` starting at `1`. It c
 
 ## Installation and verification
 
-Install the contents of the `cmdline-tools/` directory at `<sdk>/cmdline-tools/24.0/`. The launchers use `JAVA_HOME` when set and `java` on `PATH` otherwise. The SDK installer supplies the verified repository via `SDK_TEST_BASE_URL`. With no URL configured, the package managers use a local empty repository by default.
+Install the contents of the `cmdline-tools/` directory at `<sdk>/cmdline-tools/24.0/`. The launchers use `JAVA_HOME` when set and `java` on `PATH` otherwise. The package managers read host-prefixed XML assets from the AOSStudio SDK repository's `latest` release. The host prefix includes the CPU, OS and, on Linux, the libc variant. Publish the AVD and SDK catalogs before distributing these launchers. The SDK installer can still supply an offline directory through `SDK_TEST_BASE_URL`, which uses standard filenames without a host prefix.
 
 Verification extracts the package, loads its bundled JNA library on the current host, and uses an empty SDK to discover a fixture from a local repository, reject a malformed ZIP, then retry installation and uninstall it. It also checks Lint output, inspects and shrinks APKs, round-trips an ART profile, and tests D8, R8, and Retrace. The Build Tools Release supplies AAPT2 for these fixtures. Screenshot verification checks the launcher usage without connecting a device.

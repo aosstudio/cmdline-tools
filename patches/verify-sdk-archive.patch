@@ -1,0 +1,24 @@
+Verify both fresh downloads and local copies before extraction. LegacyDownloader only checks previous downloads.
+
+--- a/com/android/repository/impl/installer/BasicInstaller.java
++++ b/com/android/repository/impl/installer/BasicInstaller.java
+@@ -86,4 +86,19 @@
+                 progress.logWarning("Failed to download package!");
+                 return false;
++            }
++            long size = Files.size(downloadLocation);
++            if (size != archive.getComplete().getSize()) {
++                throw new IOException("SDK archive size mismatch");
++            }
++            var checksum = archive.getComplete().getTypedChecksum();
++            if (checksum == null) {
++                throw new IOException("Missing SDK archive checksum");
++            }
++            try (var input = Files.newInputStream(downloadLocation)) {
++                String digest = Downloader.hash(
++                        input, size, checksum.getType(), progress.createSubProgress(0.7));
++                if (!digest.equalsIgnoreCase(checksum.getValue())) {
++                    throw new IOException("SDK archive checksum mismatch");
++                }
+             }
+             myUnzipDir = installTempPath.resolve(FN_UNZIP_DIR);

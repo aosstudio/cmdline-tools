@@ -1,0 +1,27 @@
+GitHub Release assets use a host prefix instead of a directory. Keep local SDK queries offline.
+
+--- a/com/android/sdklib/repository/AndroidSdkHandler.kt
++++ b/com/android/sdklib/repository/AndroidSdkHandler.kt
+@@ -306,3 +306,3 @@
+        * Gets the default url (without the actual filename or specific final part of the path (e.g. sys-img)). This will be either the value
+-       * of [SDK_TEST_BASE_URL_ENV_VAR], [URL_GOOGLE_SDK_SITE] or [SDK_TEST_BASE_URL_PROPERTY] JVM property.
++       * of [SDK_TEST_BASE_URL_ENV_VAR], [LOCAL_REPOSITORY] or [SDK_TEST_BASE_URL_PROPERTY] JVM property.
+        */
+@@ -311,3 +311,3 @@
+         if (baseUrl != null) {
+-          if (baseUrl.isNotEmpty() && baseUrl.endsWith("/")) {
++          if (baseUrl.endsWith("/") || baseUrl.endsWith("-")) {
+             return baseUrl
+@@ -317,3 +317,3 @@
+         }
+-        return URL_GOOGLE_SDK_SITE
++        return LOCAL_REPOSITORY
+       }
+@@ -460,5 +460,5 @@
+
+-    /** The URL of the official Google sdk-repository site. The URL ends with a /, allowing easy concatenation. */
+-    private const val URL_GOOGLE_SDK_SITE = "https://dl.google.com/android/repository/"
++    /** Tools such as apkanalyzer only need the local SDK. */
++    private const val LOCAL_REPOSITORY = "file:///"
+
+     /** A system property than can be used to add an extra fully-privileged update site. */

@@ -22,11 +22,13 @@ exit /b 2
 
 :sdkmanager
 call :repository
+if errorlevel 1 exit /b 1
 "%java%" "-Dcom.android.sdklib.toolsdir=%tools_dir%" -cp "%shared%" com.android.sdklib.tool.sdkmanager.SdkManagerCli %*
 exit /b %errorlevel%
 
 :avdmanager
 call :repository
+if errorlevel 1 exit /b 1
 "%java%" "-Dcom.android.sdkmanager.toolsdir=%tools_dir%" -cp "%shared%" com.android.sdklib.tool.AvdManagerCli %*
 exit /b %errorlevel%
 
@@ -65,6 +67,19 @@ exit /b %errorlevel%
 exit /b %errorlevel%
 
 :repository
-if not defined SDK_TEST_BASE_URL set "SDK_TEST_BASE_URL=file:///"
+if not defined SDK_TEST_BASE_URL goto host_catalog
 if not "%SDK_TEST_BASE_URL:~-1%"=="/" set "SDK_TEST_BASE_URL=%SDK_TEST_BASE_URL%/"
+exit /b 0
+
+:host_catalog
+set "arch=%PROCESSOR_ARCHITECTURE%"
+if defined PROCESSOR_ARCHITEW6432 set "arch=%PROCESSOR_ARCHITEW6432%"
+set "host="
+if /i "%arch%"=="AMD64" set "host=x86_64-windows"
+if /i "%arch%"=="ARM64" set "host=aarch64-windows"
+if not defined host (
+    echo Unsupported SDK host 1>&2
+    exit /b 1
+)
+set "SDK_TEST_BASE_URL=https://github.com/aosstudio/sdk/releases/download/latest/%host%-"
 exit /b 0

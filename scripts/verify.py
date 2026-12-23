@@ -52,10 +52,36 @@ def verify_manager(bin_dir: Path, sdk: Path, work: Path, version: str) -> None:
         ),
         encoding="utf-8",
     )
-    os.environ["SDK_TEST_BASE_URL"] = repo.as_uri() + "/"
     package_id = "extras;local;fixture"
+
+    # Mirror the flat release layout without contacting GitHub.
+    origin = b"https://github.com/aosstudio/sdk/releases/download/latest/"
+    original = manager.read_bytes()
+    assert origin in original
+    mirror = repo.as_uri() + "/"
+    if IS_WINDOWS:
+        mirror = mirror.replace("%", "%%")
+    local_index = repo / "repository2-4.xml"
+    hosted_index = repo / f"{HOST_TRIPLET}-repository2-4.xml"
+    local_index.rename(hosted_index)
+    try:
+        manager.write_bytes(original.replace(origin, mirror.encode()))
+        assert package_id in run(manager, "--list").stdout
+    finally:
+        manager.write_bytes(original)
+        hosted_index.rename(local_index)
+
+    os.environ["SDK_TEST_BASE_URL"] = repo.as_uri()
     payload = sdk / "extras/local/fixture/payload.txt"
     assert package_id in run(manager, "--list").stdout
+    # A valid, equally sized ZIP with different content must not be installed.
+    with ZipFile(package, "w") as archive:
+        archive.writestr("fixture/source.properties", "Pkg.Revision=1\n")
+        archive.writestr("fixture/payload.txt", "changed installation\n")
+    assert package.stat().st_size == valid_package.stat().st_size
+    run(manager, "--install", package_id, expected=(1,))
+    assert not payload.exists()
+
     package.write_bytes(b"invalid zip")
     run(manager, "--install", package_id, expected=(1,))
     assert not payload.exists()
@@ -335,6 +361,7 @@ def main() -> None:
             assert f"Native: {native_version}" in jna.stdout
         bin_dir = sdk_tools / "bin"
         verify_manager(bin_dir, sdk, work, version)
+        del os.environ["SDK_TEST_BASE_URL"]
         verify_analysis(bin_dir, build_tools, sdk, work)
     print(f"Command-Line Tools {version} package verified")
 
